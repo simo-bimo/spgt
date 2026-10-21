@@ -23,7 +23,8 @@ dependencies = [
 	"fond-utils>=0.1.5",
     "pddl>=0.4.3",
 	"clingraph>=1.1.2",
-	"clingo>=5.7.1"
+	"clingo>=5.7.1",
+	"benchexec>=3.3"
 ]
 
 license = "MIT"

@@ -123,9 +123,11 @@ def main():
 	args = get_args()
 	args.clingo_args = parse_clingo_args(args.clingo_args)
 	
+	os.makedirs(args.temp_dir, exist_ok=True)
+	
 	start_time = time()
 	
-	translator: Translator = TranslatorSAS(args.domain, args.problem)
+	translator: Translator = TranslatorSAS(args.domain, args.problem, tempdir=args.temp_dir)
 	if not args.goal is None:
 		new_start = time()
 		set_goal(args.goal, translator)
@@ -140,6 +142,7 @@ def main():
 	
 	instance_loc = os.path.abspath(os.path.join(args.temp_dir, "instance.lp"))
 	output_loc = os.path.abspath(os.path.join(args.temp_dir, "output.lp"))
+
 	
 	translator.save_ASP(instance_loc)
 	

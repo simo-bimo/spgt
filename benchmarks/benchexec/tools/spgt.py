@@ -2,7 +2,7 @@
 Benchexec () tool for the Small Planner for Good Times ()
 '''
 
-from benchexec.tools import BaseTool2
+from benchexec.tools.template import BaseTool2
 from benchexec import result, util
 
 
@@ -12,7 +12,7 @@ class Tool(BaseTool2):
 		self.mapping = {}
 		self._output_dir = "./benchexec_output/spgt"
 	
-	def executable(self):
+	def executable(self, tool_locator):
 		return util.find_executable('spgt')
 
 	def name(self):
@@ -23,7 +23,7 @@ class Tool(BaseTool2):
 		
 		options += ["--time_limit", str(rlimits.cputime)]
 		
-		return [executable] + list(task.input_files) + options + ["--output", f"{self._output_dir}/{task.options['output']}"]
+		return [executable] + list(task.input_files) + options + ["--temp_dir", f"{self._output_dir}/{task.options['output']}"]
 
 	def determine_result(self, run):
 		status = result.RESULT_FALSE_PROP
@@ -36,7 +36,7 @@ class Tool(BaseTool2):
 		if identifier.lower() == "policy_size":
 			return self._get_policy_size(output)
 		elif identifier.lower() == "planner_time":
-			solve_time = self._get_solve_time(output)
+			solve_time = self._get_solver_time(output)
 			return solve_time
 
 	def _get_solver_time(self, output):

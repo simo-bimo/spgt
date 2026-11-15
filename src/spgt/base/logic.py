@@ -388,7 +388,10 @@ class Atom(Formula):
 class SASVariable(Formula):
 	ASP_SYMBOL = ASP_VARIABLE_VALUE_SYMBOL
 	
-	def __init__(self, id: int, domain_size: int, axiom_layer: int = -1):
+	def __init__(self, id: int, domain_size: int, axiom_layer: int = -1, value_labels: List[str] | None = None):
+		if value_labels is not None and len(value_labels) != domain_size:
+			raise ValueError("SAS value label count does not match domain size")
+		self.value_labels = tuple(value_labels) if value_labels is not None else None
 		self.id = id
 		self.domain_size = domain_size
 		self.axiom_layer = axiom_layer

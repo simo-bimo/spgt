@@ -2,7 +2,7 @@ import os
 
 from typing import List, Tuple, Callable, Dict
 
-from spgt.base.logic import SASVariable, SASValue, Atom, Assign, Conj, Disj, Formula
+from spgt.base.logic import SASVariable, SASValue, Atom, Assign, Conj, Disj, Formula, Verum
 from spgt.base.domain import GroundedAction, GroundedEffect
 
 def read_between_indices(sas_lines: List[str], start: str, end: str) -> List[List[str]]:
@@ -46,6 +46,8 @@ def formula_from_tuples(var_mapping: Dict[int, SASVariable], tuples: List[Tuple[
 	
 	assigns = [Assign(var_mapping[v], SASValue(x)) for v,x in tuples]
 	
+	if not assigns:
+		return Verum()
 	if len(assigns) == 1:
 		return assigns.pop()
 	
@@ -71,6 +73,8 @@ def flattened_formula_from_tuples(var_mapping: Dict[int, SASVariable],
 			f = derived_var_mapping[var]
 		components.append(f)
 	
+	if not components:
+		return Verum()
 	if len(components) == 1:
 		return components.pop()
 	
@@ -86,12 +90,11 @@ def read_variable(var_lines: List[str]) -> SASVariable:
 	'''
 	Converts an appropriate list of SAS lines into a variable.
 	'''
-	id = int(var_lines[0].strip('var'))
-	# ignored for now
+	id = int(var_lines[0].removeprefix("var"))
 	axiom_layer = int(var_lines[1])
 	num_values = int(var_lines[2])
-	# values = list(str(x) for x in range(num_values))
-	return SASVariable(id, num_values, axiom_layer)
+	value_labels = var_lines[3:]
+	return SASVariable(id, num_values, axiom_layer, value_labels=value_labels)
 
 def read_initial_state(var_mapping: Dict[int, SASVariable], state_lines: List[str]) -> List[Tuple[SASVariable, Atom]]:
 	'''

@@ -4,6 +4,7 @@ from spgt.base.logic import Formula, Variable, Neg, Assign, Conj, Disj, BinaryOp
 from spgt.base.domain import GroundedEffect
 
 import clingo
+from collections import Counter
 
 # A list of conditions, and then an assignment in the head.
 AxiomType = Tuple[List[Tuple[int, int]], Tuple[int, int]]
@@ -34,6 +35,8 @@ class Regressor:
 		self.var_axiom_mapping = {}
 		self.regression_bound = regression_bound
 		self.formula_depths = {}
+		self.debug_regression = False
+		self.regression_stats = Counter()
 		
 		for condition,head in self.axiom_rules:
 			if not head in self.var_axiom_mapping:
@@ -41,6 +44,17 @@ class Regressor:
 			else:
 				self.var_axiom_mapping[head].append(condition)
 				
+	def reset_regression_stats(self):
+		"""Reset per-grounding diagnostics without clearing regression caches."""
+		self.regression_stats.clear()
+
+	def regression_summary(self):
+		stats = self.regression_stats
+		return (f"calls={stats['calls']} temporal={stats['temporal']} "
+		        f"cache_hits={stats['cache_hits']} cache_misses={stats['cache_misses']} "
+		        f"cutoffs={stats['cutoffs']} max_depth={stats['max_depth']} "
+		        f"cache_size={len(self.cache)}")
+
 	def set_regression_bound(self, k: int):
 		"""Set the maximum number of backward transitions (-1 disables it)."""
 		if k < -1:
@@ -76,7 +90,13 @@ class Regressor:
 		used to visit children of a conjunction or an unfolded Since formula.
 		"""
 		depth = self.get_formula_depth(formula)
+		if self.debug_regression:
+			self.regression_stats["calls"] += 1
+			self.regression_stats["temporal"] += int(formula.is_ppltl())
+			self.regression_stats["max_depth"] = max(self.regression_stats["max_depth"], depth)
 		if formula.is_ppltl() and self.regression_bound >= 0 and depth >= self.regression_bound:
+			if self.debug_regression:
+				self.regression_stats["cutoffs"] += 1
 			return Falsum()
 		result = self._regress_structure(formula, effect)
 		result = Formula.simplify_constants(result)
@@ -88,7 +108,11 @@ class Regressor:
 	def _regress_structure(self, formula: Formula, effect: GroundedEffect) -> Formula:
 		key = (formula.as_ASP(), effect.name)
 		if key in self.cache:
+			if self.debug_regression:
+				self.regression_stats["cache_hits"] += 1
 			return self.cache[key]
+		if self.debug_regression:
+			self.regression_stats["cache_misses"] += 1
 
 		if isinstance(formula, (Verum, Falsum)):
 			result = type(formula)()

@@ -61,6 +61,9 @@ def get_args():
 	parser.add_argument('--reg-depth', type=str, default=None, metavar='EXPR',
 			help='Regression depth as a function of controller nodes k, e.g. 2k+5+8k^2 (default: 32).')
 
+	parser.add_argument('--debug-regression', action='store_true',
+			help='Print per-grounding regression calls, cache and cutoff statistics.')
+
 	parser.add_argument('--backbone', action='store_true')
 	parser.add_argument('--no_symmetry_opts', action='store_true')
 	

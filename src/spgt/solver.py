@@ -132,7 +132,7 @@ def atoms_from_model(model: Model):
 	'''
 	return [str(a) for a in model.symbols(atoms=True)]
 	
-def _create_and_solve(files: List[AnyStr], k: int = 1, extra_args: List[AnyStr] = [], regressor: Regressor = None) -> List[AnyStr] | bool:
+def _create_and_solve(files: List[AnyStr], k: int = 1, extra_args: List[AnyStr] = [], regressor: Regressor = None, debug_regression: bool = False) -> List[AnyStr] | bool:
 	'''
 	Uses the clingo python API to run clingo on the input files with the `numNodes` parameter set to k.
 	returns a list of strings representing a stable model, or False if no such model is found.
@@ -143,6 +143,8 @@ def _create_and_solve(files: List[AnyStr], k: int = 1, extra_args: List[AnyStr] 
 	for f in files:
 		ctl.load(f)
 	ctl.ground(context=regressor)
+	if debug_regression and regressor is not None:
+		print(f"[regression k={k}] {regressor.regression_summary()}", flush=True)
 	# We only want a single stable model.
 	ctl.configuration.solve.models = 1
 	
@@ -169,7 +171,11 @@ def solve_iteratively(args, files, regressor: Regressor, start_size: int = None)
 		if args.reg_depth is not None:
 			regressor.set_regression_bound(regression_depth(args.reg_depth, num_nodes))
 		
-		output = _create_and_solve(files, num_nodes, extra_args=clingo_args, regressor=regressor)
+		if getattr(args, "debug_regression", False):
+			regressor.debug_regression = True
+			regressor.reset_regression_stats()
+			print(f"[regression k={num_nodes}] bound={regressor.regression_bound}", flush=True)
+		output = _create_and_solve(files, num_nodes, extra_args=clingo_args, regressor=regressor, debug_regression=getattr(args, "debug_regression", False))
 	
 	print(f"Solved with {num_nodes} nodes.")
 	return output
@@ -202,6 +208,8 @@ def solve(args, instance_file: AnyStr, regressor: Regressor, start_time: float):
 	else:
 		start_size = args.start_size
 	
+	if args.subprocess and getattr(args, "debug_regression", False):
+		raise ValueError("--debug-regression requires the Clingo Python API")
 	if args.subprocess and args.reg_depth is not None:
 		raise ValueError('--reg-depth requires the Clingo Python API (no --subprocess or --time_limit)')
 	if args.reg_depth is not None:

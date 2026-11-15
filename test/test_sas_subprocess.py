@@ -40,6 +40,27 @@ class TestSASTranslatorProcess(unittest.TestCase):
             self.assertEqual(self.translator._translate_to_sas(), ['begin_version', '3', 'end_version'])
         self.assertFalse(list(Path(self.tmp.name).glob('spgt-sas-*')))
 
+    def test_keep_sas_retains_validated_output(self):
+        self.translator.keep_sas = True
+        self.translator.sas_output_path = str(Path(self.tmp.name) / 'output.sas')
+        def fake_run(args, **kwargs):
+            path = Path(next(a.split('=', 1)[1] for a in args if a.startswith('--sas-file=')))
+            path.write_text('begin_version\n3\nend_version\n')
+            return CompletedProcess(args, 0, '')
+        with patch('spgt.translator.subprocess.run', side_effect=fake_run):
+            self.assertEqual(self.translator._translate_to_sas(), ['begin_version', '3', 'end_version'])
+        self.assertEqual(Path(self.translator.sas_output_path).read_text(), 'begin_version\n3\nend_version\n')
+        self.assertFalse(list(Path(self.tmp.name).glob('spgt-sas-*')))
+
+    def test_keep_sas_does_not_replace_existing_output_on_failure(self):
+        self.translator.keep_sas = True
+        self.translator.sas_output_path = str(Path(self.tmp.name) / 'output.sas')
+        Path(self.translator.sas_output_path).write_text('previous')
+        with patch('spgt.translator.subprocess.run', return_value=CompletedProcess([], 1, 'failed')):
+            with self.assertRaises(RuntimeError):
+                self.translator._translate_to_sas()
+        self.assertEqual(Path(self.translator.sas_output_path).read_text(), 'previous')
+
     def test_invalid_header_rejected(self):
         def fake_run(args, **kwargs):
             Path(next(a.split('=', 1)[1] for a in args if a.startswith('--sas-file='))).write_text('junk\n')

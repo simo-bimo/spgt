@@ -88,12 +88,13 @@ class Translator():
 	
 
 class TranslatorSAS(Translator):
-	def __init__(self, domain_path: str, instance_path: str, sas_translator_path: str=SAS_TRANSLATOR_PATH, tempdir: str="output"):
+	def __init__(self, domain_path: str, instance_path: str, sas_translator_path: str=SAS_TRANSLATOR_PATH, tempdir: str="output", keep_sas: bool=False):
 		self.domain_path = domain_path
 		self.instance_path = instance_path
 		self.sas_translator_path = os.path.abspath(sas_translator_path)
 		self.tempdir = os.path.abspath(tempdir)
-		self.sas_output_path = os.path.join(self.tempdir, "output.sas")	
+		self.sas_output_path = os.path.join(self.tempdir, "output.sas")
+		self.keep_sas = keep_sas	
 		
 		# Call SAS Translator
 		sas_output = self._translate_to_sas()
@@ -156,6 +157,8 @@ class TranslatorSAS(Translator):
 				lines = [line.strip() for line in f]
 			if not lines or lines[0] != "begin_version":
 				raise RuntimeError("SAS translator produced an empty or invalid SAS header")
+			if getattr(self, "keep_sas", False):
+				os.replace(sas_path, self.sas_output_path)
 			return lines
 
 class TranslatorManual(Translator):

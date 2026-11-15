@@ -40,3 +40,34 @@ class TestSASLoader(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSASOperatorValidation(unittest.TestCase):
+    def test_rejects_conditional_effect(self):
+        from spgt.sasloader import read_det_action
+        with self.assertRaisesRegex(ValueError, 'Unsupported conditional'):
+            read_det_action(['act', '0', '1', '1 0 1 0 1', '1'])
+
+    def test_rejects_conflicting_effects(self):
+        from spgt.sasloader import read_det_action
+        with self.assertRaisesRegex(ValueError, 'Conflicting effect'):
+            read_det_action(['act', '0', '2', '0 0 -1 0', '0 0 -1 1', '1'])
+
+    def test_rejects_conflicting_preconditions(self):
+        from spgt.sasloader import read_det_action
+        with self.assertRaisesRegex(ValueError, 'Conflicting precondition'):
+            read_det_action(['act', '1', '0 0', '1', '0 0 1 1', '1'])
+
+    def test_accepts_empty_noop(self):
+        from spgt.sasloader import read_det_action
+        self.assertEqual(read_det_action(['act_DETDUP_0', '0', '0', '1']), ('act', 0, [], []))
+
+    def test_warns_on_differing_outcome_preconditions(self):
+        from spgt.sasloader import read_actions
+        mapping = {0: SASVariable(0, 2), 1: SASVariable(1, 2)}
+        sas = ['begin_operator', 'act_DETDUP_0', '1', '0 0', '1', '0 1 -1 1', '1', 'end_operator',
+               'begin_operator', 'act_DETDUP_1', '0', '1', '0 1 -1 0', '1', 'end_operator']
+        with self.assertWarnsRegex(RuntimeWarning, 'different SAS preconditions'):
+            actions = read_actions(sas, mapping)
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(len(actions[0].effects), 2)

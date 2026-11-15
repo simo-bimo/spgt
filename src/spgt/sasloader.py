@@ -1,4 +1,5 @@
 import os
+import warnings
 
 from typing import List, Tuple, Callable, Dict
 
@@ -110,6 +111,17 @@ def read_goal(goal_lines: List[str]) -> List[Tuple[int, int]]:
 	tuples = [s.split(' ') for s in goal_lines[1:]]
 	return [(int(s[0]), int(s[1])) for s in tuples]
 
+def _validate_assignments(assignments: List[Tuple[int, int]], name: str, kind: str) -> None:
+	"""Reject conflicting requirements or simultaneous assignments to one SAS variable."""
+	seen = {}
+	for var, value in assignments:
+		if var in seen and seen[var] != value:
+			raise ValueError(
+				f"Conflicting {kind} values for SAS variable {var} in {name!r}: "
+				f"{seen[var]} and {value}"
+			)
+		seen[var] = value
+
 def read_det_action(action_lines: List[str], det_dup_str: str = '_detdup_') -> Tuple[str, int, List[Tuple[int, int]], List[Tuple[int, int]]]:
 	'''
 	Converts an appropriate list of SAS lines into the components of an action.
@@ -131,6 +143,8 @@ def read_det_action(action_lines: List[str], det_dup_str: str = '_detdup_') -> T
 				break
 			effect_index_str += c
 		
+		if not effect_index_str:
+			raise ValueError(f'Malformed determinised operator name: {name!r}')
 		effect_index = int(effect_index_str)
 		
 		name = name[:start_index] + name[end_index+len(effect_index_str):]
@@ -151,12 +165,15 @@ def read_det_action(action_lines: List[str], det_dup_str: str = '_detdup_') -> T
 	idx+=1
 	for i in range(idx, idx+num_postvail_conditions):
 		eff = [int(x) for x in action_lines[i].split(' ')]
-		# We ignore effect conditions, and only consider the variable changed.
-		var, old_val, new_val = tuple(eff[-3:])
+		if not eff or eff[0] != 0 or len(eff) != 4:
+			raise ValueError(f'Unsupported conditional or malformed SAS effect in {name!r}: {eff}')
+		_, var, old_val, new_val = eff
 		if old_val != -1:
 			prevail_conditions.append((var, old_val))
 		postvail_conditions.append((var, new_val))
 	
+	_validate_assignments(prevail_conditions, name, 'precondition')
+	_validate_assignments(postvail_conditions, name, 'effect')
 	return name, effect_index, prevail_conditions, postvail_conditions
 
 def effect_from_conditions(var_mapping: Dict[int, SASVariable], name: str, effect_index: int,
@@ -187,8 +204,16 @@ def read_actions(sas_lines: List[str], var_mapping: Dict[int, SASVariable]) -> L
 	
 	for name,effects in name_to_effects.items():
 		effect_index, prevail_conditions, postvail_conditions = effects.pop()
-		# We simply use the first effect for the precondition, since it should be
-		# identical across all effects.
+		# Retain current outcome selection; report differing applicability.
+		chosen_conditions = dict(prevail_conditions)
+		for other_index, other_pre, _ in effects:
+			if dict(other_pre) != chosen_conditions:
+				warnings.warn(
+					f"Determinised outcomes of {name!r} have different SAS preconditions "
+					f"(selected outcome {effect_index}, differing outcome {other_index}); "
+					"retaining existing precondition selection",
+					RuntimeWarning, stacklevel=2,
+					)
 		precondition = formula_from_tuples(var_mapping, prevail_conditions)
 		
 		e = effect_from_conditions(var_mapping, name, effect_index, postvail_conditions)

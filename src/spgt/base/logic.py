@@ -334,7 +334,7 @@ class Since(BinaryOp):
 	
 	def one_step(self):
 		left, right = tuple(self._sub)
-		return Disj(right, Conj(left, Yesterday(right)))
+		return Disj(right, Conj(left, Yesterday(self)))
 
 class DualSince(BinaryOp):
 	symbol = "DS"
@@ -345,7 +345,7 @@ class DualSince(BinaryOp):
 	
 	def one_step(self):
 		left, right = tuple(self._sub)
-		return Conj(right, Disj(left, Yesterday(right)))
+		return Conj(right, Disj(left, Yesterday(self)))
 
 class Conj(BinaryOp):
 	symbol = "\u2227"

@@ -1,3 +1,5 @@
+import json
+
 ASP_VARIABLE_VALUE_SYMBOL = 'variableValue'
 
 ASP_ACTION_SYMBOL = 'action'
@@ -23,3 +25,15 @@ def make_safe(s: str):
 	# # s = s.replace(')', '_')
 	return '\"' + s + '\"'
 	
+
+def asp_term(value):
+	"""Encode numeric SAS identifiers or quoted legacy symbolic identifiers."""
+	if isinstance(value, int):
+		return str(value)
+	# SASVariable and SASValue use integer identifiers; legacy Variable/Value use names.
+	from spgt.base.logic import SASVariable, SASValue
+	if isinstance(value, SASVariable):
+		return str(value.id)
+	if isinstance(value, SASValue):
+		return str(value.val)
+	return json.dumps(str(value), ensure_ascii=True)

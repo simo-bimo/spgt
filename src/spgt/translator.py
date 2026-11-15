@@ -76,7 +76,7 @@ class Translator():
 		yield "\n"
 		
 		for var, val in self.initial_values:
-			yield ASP_INIT_SYMBOL + f"({str(var)}, {str(val)})." + "\n"
+			yield ASP_INIT_SYMBOL + f"({asp_term(var)}, {asp_term(val)})." + "\n"
 		
 		yield "\n"
 		

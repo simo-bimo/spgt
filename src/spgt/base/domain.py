@@ -40,23 +40,23 @@ class GroundedEffect:
 		"""
 		ls = []
 		for var,val in self.add:
-			s = ASP_EFFECT_ADD_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(val)})."
+			s = ASP_EFFECT_ADD_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {asp_term(val)})."
 			ls.append(s)
 			# Ensure that all other values are deleted.
 			if isinstance(var, SASVariable):
 				for other_val in range(var.domain_size):
 					if other_val != val.val:
-						ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(other_val)}).")
+						ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {str(other_val)}).")
 			elif isinstance(var, Variable):
 				for other_val in var.domain:
 					if str(other_val) != str(val):
-						ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {make_safe(str(other_val))}).")
+						ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {make_safe(str(other_val))}).")
 		for var,val in self.delete:
-			s = ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(val)})."
+			s = ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {asp_term(val)})."
 			ls.append(s)
 			if isinstance(var, SASVariable) and var.domain_size == 2:
 				other_val = 1-val.val
-				ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(other_val)}).")
+				ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {str(other_val)}).")
 		return list(set(ls))
 		
 	@staticmethod

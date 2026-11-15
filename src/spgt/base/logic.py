@@ -360,7 +360,7 @@ class Assign(BinaryOp):
 	ASP_SYMBOL = "has_value"
 	
 	def as_ASP(self):
-		child_symbols = [str(x) for x in self._sub]
+		child_symbols = [asp_term(x) for x in self._sub]
 		children_str = ','.join(child_symbols)
 		return f"{self.ASP_SYMBOL}({children_str})"
 

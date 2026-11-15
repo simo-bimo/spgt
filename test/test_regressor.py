@@ -1,13 +1,27 @@
 import unittest
 
 from spgt.asp.symbols import *
-from spgt.base.logic import SASVariable, SASValue, Assign, Conj, Disj, Formula
+from spgt.base.logic import SASVariable, SASValue, Assign, Conj, Disj, Formula, Neg, Verum, Falsum
 from spgt.base.domain import GroundedAction, GroundedEffect
 from spgt.regressor import Regressor
 
 import clingo
 
 class TestRegressor(unittest.TestCase):
+	def test_negated_assignment_regression(self):
+	    variable = SASVariable(0, 2)
+	    effect = GroundedEffect.from_formula('effect', Assign(variable, SASValue(1)))
+	    regressor = Regressor({0: variable}, [], {effect.name: effect})
+	    self.assertIsInstance(regressor.regress(Neg(Assign(variable, SASValue(1))), effect), Falsum)
+	    self.assertIsInstance(regressor.regress(Neg(Assign(variable, SASValue(0))), effect), Verum)
+
+	def test_nnf_demorgan_helper(self):
+	    variable = SASVariable(0, 2)
+	    formula = Neg(Conj(Assign(variable, SASValue(0)), Assign(variable, SASValue(1))))
+	    result = Formula.NNF(formula)
+	    self.assertIsInstance(result, Disj)
+	    self.assertTrue(all(isinstance(part, Neg) for part in result._sub))
+
 	def test_basic_formulae(self):
 		'''
 		Tests that the python regressor returns the correct ASP output.

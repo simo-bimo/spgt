@@ -177,7 +177,7 @@ class Formula(ABC):
 		
 	
 	@staticmethod
-	def __inverse_demorgan(F: Formula):
+	def _inverse_demorgan(F: Formula):
 		"""
 		Returns the negation of F, attempting to avoid having
 		a Neg() formula as the parent.
@@ -217,7 +217,7 @@ class Formula(ABC):
 		def negation_case(F: Neg):
 			if  isinstance(F._arg, (Atom, Assign)):
 				return F
-			return Formula.NNF(Formula.__inverse_demorgan(F._arg))
+			return Formula.NNF(Formula._inverse_demorgan(F._arg))
 		
 		switch = {
 			Falsum: do_nothing,

@@ -105,7 +105,7 @@ class Regressor:
 			Verum: const,
 			Falsum: const,
 			Assign: assignment,
-			Neg: lambda fr,eff: Formula.__inverse_demorgan(self.regress(fr._arg, eff)),
+			Neg: lambda fr,eff: Formula._inverse_demorgan(self.regress(fr._arg, eff)),
 			Conj: recurse,
 			Disj: recurse,
 			Yesterday: lambda fr, _: fr._arg,

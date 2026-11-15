@@ -184,7 +184,9 @@ def effect_from_conditions(var_mapping: Dict[int, SASVariable], name: str, effec
 	eff_name = name + '_effect_' + str(effect_index)
 	if effect_index < 0:
 		eff_name = name + '_effect'
-	return GroundedEffect.from_formula(eff_name, formula_from_tuples(var_mapping, postvail_conditions))
+	return GroundedEffect.from_assignments(
+		eff_name, [(var_mapping[v], SASValue(value)) for v, value in postvail_conditions]
+	)
 
 def read_actions(sas_lines: List[str], var_mapping: Dict[int, SASVariable]) -> List[GroundedAction]:
 	'''

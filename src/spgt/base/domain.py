@@ -1,13 +1,70 @@
 from typing import List, Tuple
+from dataclasses import dataclass
 
 from spgt.base.logic import Formula, Conj, Assign, Neg, Atom, Variable, SASVariable, SASValue, Falsum, Verum
 from spgt.asp.symbols import *
 
+def _same_value(left, right):
+    # Legacy Value/Atom instances compare by identity; their symbols carry
+    # the actual finite-domain value.
+    if isinstance(left, Atom) and isinstance(right, Atom):
+        return left.symbol == right.symbol
+    return left == right
+
+
+@dataclass(frozen=True)
+class TransitionAssignment:
+    """One unconditional assignment in a simultaneous transition outcome."""
+    variable: Variable | SASVariable
+    value: object
+
+
+@dataclass(frozen=True)
+class TransitionOutcome:
+    """Canonical finite-domain updates; unmentioned variables are unchanged."""
+    assignments: tuple[TransitionAssignment, ...]
+
+    def __post_init__(self):
+        seen = {}
+        for assignment in self.assignments:
+            var, value = assignment.variable, assignment.value
+            if var in seen and not _same_value(seen[var], value):
+                raise ValueError(f"Conflicting outcome assignments for {var}: {seen[var]} and {value}")
+            seen[var] = value
+
+    @classmethod
+    def from_pairs(cls, pairs):
+        # Repeated identical assignments are redundant, not contradictory.
+        unique = {}
+        for var, value in pairs:
+            if var in unique and not _same_value(unique[var], value):
+                raise ValueError(f"Conflicting outcome assignments for {var}: {unique[var]} and {value}")
+            unique[var] = value
+        return cls(tuple(TransitionAssignment(var, value) for var, value in unique.items()))
+
+    def assigned_value(self, variable):
+        for assignment in self.assignments:
+            if assignment.variable == variable:
+                return assignment.value
+        return None
+
+
 class GroundedEffect:
 	def __init__(self, name, add: List[Tuple[SASVariable, SASValue]], delete: List[Tuple[SASVariable, SASValue]]):
 		self.name = name
+		# Retained for legacy PDDL add/delete effects and ASP compatibility.
 		self.add = add
 		self.delete = delete
+		self.outcome = TransitionOutcome.from_pairs(add)
+		for var, value in delete:
+			if any(v == var and _same_value(value, assigned) for v, assigned in self.add):
+				raise ValueError(f"Effect {name!r} both assigns and deletes {var}={value}")
+
+	@classmethod
+	def from_assignments(cls, name, assignments):
+		"""Construct an unconditional finite-domain outcome (preferred API)."""
+		outcome = TransitionOutcome.from_pairs(assignments)
+		return cls(name, [(a.variable, a.value) for a in outcome.assignments], [])
 	
 	def regress(self, assign: Assign|Tuple) -> Assign | Falsum | Verum:
 		'''
@@ -21,15 +78,9 @@ class GroundedEffect:
 			# val = val.symbol
 		
 			
-		if isinstance(var, SASVariable):
-			for other_val in range(var.domain_size):
-				if other_val != val.val and (var, SASValue(other_val)) in self.add:
-					return Falsum()
-		elif isinstance(var, Variable):
-			if any(v == var and other != val for v, other in self.add):
-				return Falsum()
-		if (var, val) in self.add:
-			return Verum()
+		new_value = self.outcome.assigned_value(var)
+		if new_value is not None:
+			return Verum() if _same_value(new_value, val) else Falsum()
 		if (var, val) in self.delete:
 			return Falsum()
 		return assign

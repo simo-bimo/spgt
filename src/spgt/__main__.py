@@ -61,6 +61,9 @@ def get_args():
 	parser.add_argument('--reg-depth', type=str, default=None, metavar='EXPR',
 			help='Regression depth as a function of controller nodes k, e.g. 2k+5+8k^2 (default: 32).')
 
+	parser.add_argument('--no-reg-cache', action='store_true',
+			help='Disable structural regression memoization (for debugging).')
+
 	parser.add_argument('--debug-regression', action='store_true',
 			help='Print per-grounding regression calls, cache and cutoff statistics.')
 
@@ -164,6 +167,7 @@ def main():
 	translator.save_ASP(instance_loc)
 	
 	regressor: Regressor = translator.get_regressor()
+	regressor.use_cache = not args.no_reg_cache
 	
 	output = solve(args, instance_loc, regressor, start_time)
 	with open(output_loc, "w+") as f:

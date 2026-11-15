@@ -25,12 +25,14 @@ class Regressor:
 			  var_mapping: Dict[int, Variable], 
 			  axiom_rules: List[AxiomType], 
 			  effects: Dict[str, GroundedEffect],
-			  regression_bound: int = 32
+			  regression_bound: int = 32,
+			  use_cache: bool = True
 			  ):
 		self.var_mapping = var_mapping
 		self.axiom_rules = axiom_rules
 		self.effects = effects
 		self.cache = {}
+		self.use_cache = use_cache
 		
 		self.var_axiom_mapping = {}
 		self.regression_bound = regression_bound
@@ -55,6 +57,10 @@ class Regressor:
 		        f"cutoffs={stats['cutoffs']} max_depth={stats['max_depth']} "
 		        f"cache_size={len(self.cache)}")
 
+	def reset_formula_depths(self):
+		"""Start a fresh depth search for a new controller-size grounding."""
+		self.formula_depths.clear()
+
 	def set_regression_bound(self, k: int):
 		"""Set the maximum number of backward transitions (-1 disables it)."""
 		if k < -1:
@@ -68,13 +74,12 @@ class Regressor:
 						  parent_formula: Formula = None) -> bool:
 		depth = 0 if parent_formula is None else self.get_formula_depth(parent_formula) + 1
 		key = formula.as_ASP()
-		# Keep the greatest observed depth: a shorter derivation must not
-		# permit a longer derivation to bypass the cutoff.
+		# Record the shortest known derivation of each temporal formula.
 		def record(part):
 			if not part.is_ppltl():
 				return
 			part_key = part.as_ASP()
-			self.formula_depths[part_key] = max(self.formula_depths.get(part_key, 0), depth)
+			self.formula_depths[part_key] = min(self.formula_depths.get(part_key, depth), depth)
 			if isinstance(part, (Conj, Disj, Since, DualSince)):
 				for child in part._sub:
 					record(child)
@@ -107,7 +112,7 @@ class Regressor:
 
 	def _regress_structure(self, formula: Formula, effect: GroundedEffect) -> Formula:
 		key = (formula.as_ASP(), effect.name)
-		if key in self.cache:
+		if self.use_cache and key in self.cache:
 			if self.debug_regression:
 				self.regression_stats["cache_hits"] += 1
 			return self.cache[key]
@@ -136,7 +141,8 @@ class Regressor:
 			raise ValueError(f"Formula {formula} not supported")
 
 		result = Formula.simplify_constants(result)
-		self.cache[key] = result
+		if self.use_cache:
+			self.cache[key] = result
 		return result
 
 	def reg(self, formula: clingo.Symbol, effect: clingo.Symbol) -> str:

@@ -168,6 +168,7 @@ def solve_iteratively(args, files, regressor: Regressor, start_size: int = None)
 	while output == False:
 		num_nodes += 1
 		print(f"Attempting to solve with {num_nodes} nodes.")
+		regressor.reset_formula_depths()
 		if args.reg_depth is not None:
 			regressor.set_regression_bound(regression_depth(args.reg_depth, num_nodes))
 		

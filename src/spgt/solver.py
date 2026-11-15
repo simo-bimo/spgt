@@ -17,6 +17,7 @@ from spgt.names import ASP_PPLTL_PLANNER_PATH, \
 		ASP_SYMMETRY_OPTS_PATH
 
 from spgt.regressor import Regressor
+from spgt.reg_depth import regression_depth
 
 def filter_atoms(atoms: List[AnyStr], filter: List[AnyStr] = [], as_facts: bool = False) -> List[AnyStr]:
 	'''
@@ -165,6 +166,8 @@ def solve_iteratively(args, files, regressor: Regressor, start_size: int = None)
 	while output == False:
 		num_nodes += 1
 		print(f"Attempting to solve with {num_nodes} nodes.")
+		if args.reg_depth is not None:
+			regressor.set_regression_bound(regression_depth(args.reg_depth, num_nodes))
 		
 		output = _create_and_solve(files, num_nodes, extra_args=clingo_args, regressor=regressor)
 	
@@ -199,6 +202,10 @@ def solve(args, instance_file: AnyStr, regressor: Regressor, start_time: float):
 	else:
 		start_size = args.start_size
 	
+	if args.subprocess and args.reg_depth is not None:
+		raise ValueError('--reg-depth requires the Clingo Python API (no --subprocess or --time_limit)')
+	if args.reg_depth is not None:
+		regression_depth(args.reg_depth, start_size)  # Validate before solving.
 	if args.subprocess:
 		output = solve_iteratively_subprocess(args, files, start_time)
 	else:

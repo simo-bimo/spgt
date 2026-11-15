@@ -81,8 +81,10 @@ class Formula(ABC):
 		if asp.startswith(Assign.ASP_SYMBOL):
 			# special case for assign to handle variables and values correctly.
 			sub_asp = asp.removeprefix(Assign.ASP_SYMBOL).removeprefix('(').removesuffix(')')
-			var, val = tuple(int(x.strip().strip('"')) for x in sub_asp.split(',')[:2])
-			return Assign(var_mapping[var], SASValue(val))
+			var_text, val_text = (x.strip().strip('"') for x in sub_asp.split(',')[:2])
+			if var_text.isdecimal():
+				return Assign(var_mapping[int(var_text)], SASValue(int(val_text)))
+			return Assign(var_mapping[var_text], Value(val_text))
 		
 		for s,f in mappings:
 			if f == Assign:

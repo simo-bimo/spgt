@@ -1,6 +1,6 @@
 from typing import List, Tuple
 
-from spgt.base.logic import Formula, Conj, Assign, Neg, Atom, SASVariable, SASValue, Falsum, Verum
+from spgt.base.logic import Formula, Conj, Assign, Neg, Atom, Variable, SASVariable, SASValue, Falsum, Verum
 from spgt.asp.symbols import *
 
 class GroundedEffect:
@@ -21,10 +21,12 @@ class GroundedEffect:
 			# val = val.symbol
 		
 			
-		for other_val in range(var.domain_size):
-			if other_val == val.val:
-				continue
-			if (var, SASValue(other_val)) in self.add:
+		if isinstance(var, SASVariable):
+			for other_val in range(var.domain_size):
+				if other_val != val.val and (var, SASValue(other_val)) in self.add:
+					return Falsum()
+		elif isinstance(var, Variable):
+			if any(v == var and other != val for v, other in self.add):
 				return Falsum()
 		if (var, val) in self.add:
 			return Verum()
@@ -41,14 +43,18 @@ class GroundedEffect:
 			s = ASP_EFFECT_ADD_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(val)})."
 			ls.append(s)
 			# Ensure that all other values are deleted.
-			for other_val in range(var.domain_size):
-				if other_val == val.val:
-					continue
-				ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(other_val)}).")
+			if isinstance(var, SASVariable):
+				for other_val in range(var.domain_size):
+					if other_val != val.val:
+						ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(other_val)}).")
+			elif isinstance(var, Variable):
+				for other_val in var.domain:
+					if str(other_val) != str(val):
+						ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {make_safe(str(other_val))}).")
 		for var,val in self.delete:
 			s = ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(val)})."
 			ls.append(s)
-			if var.domain_size == 2:
+			if isinstance(var, SASVariable) and var.domain_size == 2:
 				other_val = 1-val.val
 				ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {str(var)}, {str(other_val)}).")
 		return list(set(ls))

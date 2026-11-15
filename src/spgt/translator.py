@@ -46,6 +46,13 @@ class Translator():
 	def effects_map(self):
 		return dict((e.name, e) for e in self.grounded_effects)
 	
+	def get_regressor(self):
+		"""Build a regressor from the translator-independent effect interface."""
+		return Regressor(
+			{key: v for v in self.variables for key in (v.symbol, v.symbol.removesuffix("()"))}, [],
+			{e.name: e for e in self.grounded_effects}
+		)
+
 	def overwrite_goal(self, new_goal: Formula):
 		'''
 		Overwrites the goal read from ASP with the given formula.

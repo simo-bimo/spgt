@@ -48,6 +48,9 @@ def get_args():
 	parser.add_argument('--keep-sas', action='store_true',
 					 help='Keep translated SAS at <temp_dir>/output.sas for inspection.')
 
+	parser.add_argument('--translator', choices=('sas', 'manual'), default='sas',
+					 help='Translation backend (manual is deprecated; retained for ablation studies).')
+
 	parser.add_argument('-gr', '--graph',
 					 action='store_true')
 	
@@ -130,7 +133,12 @@ def main():
 	
 	start_time = time()
 	
-	translator: Translator = TranslatorSAS(args.domain, args.problem, tempdir=args.temp_dir, keep_sas=args.keep_sas)
+	if args.translator == 'manual':
+		if args.keep_sas:
+			raise ValueError('--keep-sas requires --translator sas')
+		translator: Translator = TranslatorManual(args.domain, args.problem)
+	else:
+		translator = TranslatorSAS(args.domain, args.problem, tempdir=args.temp_dir, keep_sas=args.keep_sas)
 	if not args.goal is None:
 		new_start = time()
 		set_goal(args.goal, translator)

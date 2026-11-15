@@ -6,7 +6,8 @@ from pddl import logic as lg
 
 import subprocess
 import os
-import shutil
+import sys
+import tempfile
 
 from abc import ABC, abstractmethod
 
@@ -119,32 +120,43 @@ class TranslatorSAS(Translator):
 		return Regressor(self.var_mapping, [], self.effects_map)
 	
 	def _translate_to_sas(self) -> List[str]:
-		pyexec = shutil.which("python")
-		if not len(pyexec):
-			pyexec = shutil.which("python3")
-		
-		
-		args = [
-			pyexec,
-			self.sas_translator_path,
-			self.domain_path,
-			self.instance_path,
-			f"--sas-file={os.path.abspath(self.sas_output_path)}"
-		]
-		
-		proc = subprocess.run(
-			args,
-			stdout=subprocess.PIPE,
-			stderr=subprocess.STDOUT,
-			text=True
-		)
-		
-		sas_lines = ["ERROR READING"]
-		
-		with open(self.sas_output_path, "r") as f:
-			sas_lines = [l.strip() for l in f.readlines()]	
-			
-		return sas_lines
+		"""Run the external translator and read only this invocation's SAS output."""
+		if not os.path.isfile(self.sas_translator_path):
+			raise FileNotFoundError(f"SAS translator not found: {self.sas_translator_path}")
+
+		os.makedirs(self.tempdir, exist_ok=True)
+		with tempfile.TemporaryDirectory(prefix="spgt-sas-", dir=self.tempdir) as run_dir:
+			sas_path = os.path.join(run_dir, "output.sas")
+			args = [
+				sys.executable,
+				self.sas_translator_path,
+				self.domain_path,
+				self.instance_path,
+				f"--sas-file={sas_path}"
+			]
+			try:
+				proc = subprocess.run(
+					args,
+					stdout=subprocess.PIPE,
+					stderr=subprocess.STDOUT,
+					text=True,
+					check=False
+				)
+			except OSError as exc:
+				raise RuntimeError(f"Failed to launch SAS translator: {exc}") from exc
+			if proc.returncode != 0:
+				raise RuntimeError(
+					f"SAS translator failed (exit code {proc.returncode}):\n{proc.stdout}"
+				)
+			if not os.path.isfile(sas_path):
+				raise RuntimeError(
+					f"SAS translator exited successfully but produced no output.sas.\n{proc.stdout}"
+				)
+			with open(sas_path, "r", encoding="utf-8") as f:
+				lines = [line.strip() for line in f]
+			if not lines or lines[0] != "begin_version":
+				raise RuntimeError("SAS translator produced an empty or invalid SAS header")
+			return lines
 
 class TranslatorManual(Translator):
 	def __init__(self, domain_path: str, instance_path: str, predicate_map: Dict[str, str] = {}, process_immediate: bool = True):

@@ -133,7 +133,7 @@ class Formula(ABC):
 		return None
 	
 	@staticmethod
-	def parse(s: str, var_mapping: Dict[int, SASVariable] = {}) -> Formula:
+	def parse(s: str, var_mapping: Dict[int, SASVariable] | None = None) -> Formula:
 		"""
 		Returns the Formula object equivalent of the str.
 		Any symbols not identified as formulae are used to name atoms.
@@ -142,7 +142,10 @@ class Formula(ABC):
 		"""
 		mappings = Formula.binary_mappings | Formula.unary_mappings
 		
-		using_sas = len(var_mapping)>0
+		using_sas = bool(var_mapping)
+		s = s.strip()
+		if not s:
+			raise ValueError("Empty goal formula")
 		if s == 'T':
 			return Verum()
 		if s == 'F':
@@ -152,26 +155,28 @@ class Formula(ABC):
 		if s[0] == "(":
 			brack_index = Formula.__matching_bracket(s)
 			if brack_index == len(s)-1:
-				return Formula.parse(s[1:-1])
+				return Formula.parse(s[1:-1], var_mapping=var_mapping)
 		
 		binary_index = Formula.__check_binary(s)
 		if binary_index is not None:
 			# There was a binary symbol
 			symbol = s[binary_index]
 			if using_sas and symbol == '=':
-				# if it is an assign
-				left = var_mapping[int(s[0:binary_index])]
-				right = var_mapping[int(s[binary_index+1:])]
-				return Assign(left, right)
-			left = Formula.parse(s[0:binary_index])
-			right = Formula.parse(s[binary_index+1:])
+				var_id = int(s[:binary_index].strip())
+				val_id = int(s[binary_index+1:].strip())
+				variable = var_mapping[var_id]
+				if not 0 <= val_id < variable.domain_size:
+					raise ValueError(f"Value {val_id} out of range for SAS variable {var_id}")
+				return Assign(variable, SASValue(val_id))
+			left = Formula.parse(s[0:binary_index], var_mapping=var_mapping)
+			right = Formula.parse(s[binary_index+1:], var_mapping=var_mapping)
 			
 			
 			return globals()[mappings[symbol]](left, right)
 		
 		# If we begin with a valid symbol, parse as unary.
 		if s[0] in mappings:
-			return globals()[mappings[s[0]]](Formula.parse(s[1:]))
+			return globals()[mappings[s[0]]](Formula.parse(s[1:], var_mapping=var_mapping))
 		
 		return Atom(s)
 		

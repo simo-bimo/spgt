@@ -95,7 +95,7 @@ def set_goal(arg_goal: str, t: Translator) -> Formula:
 	then asks for command line input of new goal.
 	'''
 	if not arg_goal in ['?', 'TELLME']:
-		t.overwrite_goal(Formula.parse(arg_goal))
+		t.overwrite_goal(Formula.parse(arg_goal, var_mapping=getattr(t, "var_mapping", None)))
 		return
 	
 	# Explain the options and ask them for the goal.

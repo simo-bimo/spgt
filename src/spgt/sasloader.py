@@ -97,11 +97,11 @@ def read_variable(var_lines: List[str]) -> SASVariable:
 	value_labels = var_lines[3:]
 	return SASVariable(id, num_values, axiom_layer, value_labels=value_labels)
 
-def read_initial_state(var_mapping: Dict[int, SASVariable], state_lines: List[str]) -> List[Tuple[SASVariable, Atom]]:
+def read_initial_state(var_mapping: Dict[int, SASVariable], state_lines: List[str]) -> List[Tuple[SASVariable, SASValue]]:
 	'''
 	Reads in the initial state and returns it as a list of tuples.
 	'''
-	return [(var_mapping[index], Atom(s)) for index,s in enumerate(state_lines)]
+	return [(var_mapping[index], SASValue(int(s))) for index,s in enumerate(state_lines)]
 
 def read_goal(goal_lines: List[str]) -> List[Tuple[int, int]]:
 	'''

@@ -16,7 +16,7 @@ from fondutils.normalizer import normalize
 from spgt.asp.symbols import *
 from spgt.base.domain import GroundedAction, GroundedEffect
 from spgt.base.logic import Formula, Verum, Falsum, Atom, Neg, Conj, Disj, Assign, Variable, Value
-from spgt.sasloader import load_sas
+from spgt.sasloader import load_sas, expand_derived_formula
 from spgt.names import SAS_TRANSLATOR_PATH
 from spgt.regressor import Regressor
 
@@ -110,12 +110,7 @@ class TranslatorSAS(Translator):
 		self.variables, self.initial_values, self.converted_goal, self.grounded_actions, self.axiom_rules, self.var_mapping = load_sas(sas_output)
 		self.grounded_effects = []
 		
-		if self.converted_goal in self.axiom_rules:
-			self.converted_goal = self.axiom_rules[self.converted_goal]
-		
 		for a in self.grounded_actions:
-			if a.precondition in self.axiom_rules:
-				a.precondition = self.axiom_rules[a.precondition]
 			self.grounded_effects += a.effects 
 		
 		self.effects_map = {}
@@ -124,6 +119,10 @@ class TranslatorSAS(Translator):
 		
 		pass
 	
+	def overwrite_goal(self, new_goal: Formula):
+		"""Flatten SAS-derived references in custom goals before regression."""
+		self.converted_goal = expand_derived_formula(new_goal, self.axiom_rules)
+
 	def get_regressor(self):
 		return Regressor(self.var_mapping, [], self.effects_map)
 	

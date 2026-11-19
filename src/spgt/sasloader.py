@@ -3,7 +3,7 @@ import warnings
 
 from typing import List, Tuple, Callable, Dict
 
-from spgt.base.logic import SASVariable, SASValue, Atom, Assign, Conj, Disj, Formula, Verum
+from spgt.base.logic import SASVariable, SASValue, Atom, Assign, Conj, Disj, Neg, Formula, Verum, Falsum, Yesterday, Since, DualSince
 from spgt.base.domain import GroundedAction, GroundedEffect
 
 def read_between_indices(sas_lines: List[str], start: str, end: str) -> List[List[str]]:
@@ -61,32 +61,55 @@ def formula_from_tuples(var_mapping: Dict[int, SASVariable], tuples: List[Tuple[
 	return f
 
 def flattened_formula_from_tuples(var_mapping: Dict[int, SASVariable],
-								  derived_var_mapping: Dict[SASVariable, Formula], tuples: List[Tuple[int, int]]) -> Formula:
-	'''
-	Converts a list of assignments to a formula, flattening derived variables into their corresponding formulae.
-	'''
-	components = []
-	
-	for v,x in tuples:
-		var = var_mapping[v]
-		f = Assign(var, SASValue(x))
-		if var in derived_var_mapping:
-			f = derived_var_mapping[var]
-		components.append(f)
-	
-	if not components:
-		return Verum()
-	if len(components) == 1:
-		return components.pop()
-	
-	# TODO: Currently returns a nested et of binary operators.
-	# Should become a k-ary operator once regression is implemented.	
-	f = Conj(components.pop(), components.pop())
-	while len(components) > 0:
-		f = Conj(f, components.pop())
-	
-	return f
-	
+                                  derived_var_mapping: Dict[SASVariable, Formula],
+                                  tuples: List[Tuple[int, int]]) -> Formula:
+    """Compatibility helper for conjunctions of SAS facts.
+
+    The mapping contains the formula for the *non-default* value of each
+    derived variable. Callers handling defaults should use expand_derived_formula
+    with the initial-state values instead.
+    """
+    parts = []
+    for v, x in tuples:
+        var = var_mapping[v]
+        if var in derived_var_mapping:
+            # Never silently interpret the opposite value as the same formula.
+            raise ValueError("Derived SAS assignments require value-aware expansion")
+        parts.append(Assign(var, SASValue(x)))
+    return _conjunction(parts)
+
+
+def _conjunction(parts):
+    parts = list(parts)
+    if not parts:
+        return Verum()
+    result = parts[0]
+    for part in parts[1:]:
+        result = Conj(result, part)
+    return result
+
+
+def _disjunction(parts):
+    parts = list(parts)
+    if not parts:
+        return Falsum()
+    result = parts[0]
+    for part in parts[1:]:
+        result = Disj(result, part)
+    return result
+
+
+def expand_derived_formula(formula: Formula, definitions: Dict[Tuple[int, int], Formula]) -> Formula:
+    """Replace all derived-variable references, preserving Boolean connectives."""
+    if isinstance(formula, Assign):
+        var, value = formula._sub
+        return definitions.get((var.id, value.val), formula) if isinstance(var, SASVariable) else formula
+    if isinstance(formula, (Neg, Yesterday)):
+        return type(formula)(expand_derived_formula(formula._arg, definitions))
+    if isinstance(formula, (Conj, Disj, Since, DualSince)):
+        return type(formula)(*(expand_derived_formula(x, definitions) for x in formula._sub))
+    return formula
+
 def read_variable(var_lines: List[str]) -> SASVariable:
 	'''
 	Converts an appropriate list of SAS lines into a variable.
@@ -249,26 +272,74 @@ def read_axiom_rule(rule_lines: str) -> Tuple[List[Tuple[int, int]], Tuple[int, 
 	
 	return condition_tuples, (int(var), int(new_val))
 
-def expand_axioms(var_mapping: Dict[int, SASVariable], axioms: List[Tuple[List[Tuple[int, int]], Tuple[int, int]]]) -> Dict[SASVariable, Formula]:
-	'''
-	Converts the set of axioms into a dictionary mapping derived variables to flattened formulae.
-	'''
-	# Sorting ensures that flattened_formula_from_tuples does not lead to
-	# any loops.
-	sorted_axioms = sorted(axioms, key=lambda x: var_mapping[x[1][0]].axiom_layer)
-	
-	mapping = {}
-	
-	for conditions,(var_index, val) in sorted_axioms:
-		var = var_mapping[var_index]
-		if var.axiom_layer < 0:
-			raise ValueError('Axiom layer assigned incorrectly.')
-		if not var in mapping:
-			mapping[var] = flattened_formula_from_tuples(var_mapping, mapping, conditions)
-		else:
-			mapping[var] = Disj(mapping[var], flattened_formula_from_tuples(var_mapping, mapping, conditions))
-	
-	return mapping
+def expand_axioms(var_mapping: Dict[int, SASVariable],
+                  axioms: List[Tuple[List[Tuple[int, int]], Tuple[int, int]]],
+                  initial: List[Tuple[SASVariable, SASValue]] | None = None
+                  ) -> Dict[Tuple[int, int], Formula]:
+    """Compile binary SAS derived facts into formulas over ordinary variables.
+
+    Uses the SAS initial value as the default for each derived variable.
+    Axioms must assign the non-default value. Dependencies are expanded
+    recursively; cycles and layer violations are diagnosed explicitly.
+    """
+    defaults = {var.id: val.val for var, val in (initial or [])}
+    derived = {v.id: v for v in var_mapping.values() if v.axiom_layer >= 0}
+    grouped: Dict[int, List[List[Tuple[int, int]]]] = {v: [] for v in derived}
+    for conditions, (head_id, head_value) in axioms:
+        if head_id not in derived:
+            raise ValueError(f"SAS axiom targets non-derived variable {head_id}")
+        head = derived[head_id]
+        if head.domain_size != 2:
+            raise ValueError(f"Unsupported non-binary derived SAS variable {head_id}")
+        if head_id not in defaults:
+            raise ValueError(f"Missing initial/default value for derived SAS variable {head_id}")
+        if head_value not in range(head.domain_size):
+            raise ValueError(f"Invalid SAS axiom head value {head_id}={head_value}")
+        if head_value == defaults[head_id]:
+            raise ValueError(f"Unsupported SAS axiom assigning default value {head_id}={head_value}")
+        _validate_assignments(conditions, f"axiom {head_id}={head_value}", 'condition')
+        for dependency, value in conditions:
+            if dependency not in var_mapping or not 0 <= value < var_mapping[dependency].domain_size:
+                raise ValueError(f"Invalid SAS axiom condition {dependency}={value}")
+            if dependency in derived and derived[dependency].axiom_layer > head.axiom_layer:
+                raise ValueError(f"SAS axiom layer violation: {head_id} depends on {dependency}")
+        grouped[head_id].append(conditions)
+
+    definitions: Dict[Tuple[int, int], Formula] = {}
+    active = set()
+
+    def resolve(var_id: int, requested: int) -> Formula:
+        var = derived[var_id]
+        if requested not in range(var.domain_size):
+            raise ValueError(f"Invalid derived SAS value {var_id}={requested}")
+        key = (var_id, requested)
+        if key in definitions:
+            return definitions[key]
+        if var_id in active:
+            raise ValueError(f"Cyclic SAS derived-variable dependency involving var{var_id}")
+        active.add(var_id)
+        try:
+            cases = []
+            for conditions in grouped[var_id]:
+                literals = []
+                for dependency, value in conditions:
+                    if dependency in derived:
+                        literals.append(resolve(dependency, value))
+                    else:
+                        literals.append(Assign(var_mapping[dependency], SASValue(value)))
+                cases.append(_conjunction(literals))
+            nondefault = Formula.simplify_constants(_disjunction(cases))
+            default = Formula.simplify_constants(Formula.NNF(Neg(nondefault)))
+            other = 1 - defaults[var_id]
+            definitions[(var_id, other)] = nondefault
+            definitions[(var_id, defaults[var_id])] = default
+            return definitions[key]
+        finally:
+            active.remove(var_id)
+
+    for var_id, var in sorted(derived.items(), key=lambda entry: entry[1].axiom_layer):
+        resolve(var_id, defaults[var_id])
+    return definitions
 
 def load_sas(sas_lines: List[str]) -> Tuple[List[SASVariable],
 											List[Tuple[SASVariable, SASValue]],
@@ -289,8 +360,17 @@ def load_sas(sas_lines: List[str]) -> Tuple[List[SASVariable],
 	unconverted_axiom_rules = read_of_type(sas_lines, 'rule', read_axiom_rule)
 	
 	# Flattens axioms into formulae.
-	axiom_rules = expand_axioms(var_mapping, unconverted_axiom_rules)
+	axiom_rules = expand_axioms(var_mapping, unconverted_axiom_rules, initial)
 	
-	goal = flattened_formula_from_tuples(var_mapping, axiom_rules, unconverted_goal)
-	
+	# Axioms are calculated from the current primitive state, not stored as
+	# mutable effects. Reject attempts to assign derived variables directly.
+	for action in actions:
+		for effect in action.effects:
+			for assignment in effect.outcome.assignments:
+				if assignment.variable.axiom_layer >= 0:
+					raise ValueError(f"Operator {action.name!r} assigns derived SAS variable {assignment.variable}")
+		action.precondition = expand_derived_formula(action.precondition, axiom_rules)
+
+	goal = expand_derived_formula(formula_from_tuples(var_mapping, unconverted_goal), axiom_rules)
+
 	return variables, initial, goal, actions, axiom_rules, var_mapping

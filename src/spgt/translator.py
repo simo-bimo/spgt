@@ -96,13 +96,14 @@ class Translator():
 	
 
 class TranslatorSAS(Translator):
-	def __init__(self, domain_path: str, instance_path: str, sas_translator_path: str=SAS_TRANSLATOR_PATH, tempdir: str="output", keep_sas: bool=False):
+	def __init__(self, domain_path: str, instance_path: str, sas_translator_path: str=SAS_TRANSLATOR_PATH, tempdir: str="output", keep_sas: bool=False, preserve_goal_atoms: bool=False):
 		self.domain_path = domain_path
 		self.instance_path = instance_path
 		self.sas_translator_path = os.path.abspath(sas_translator_path)
 		self.tempdir = os.path.abspath(tempdir)
 		self.sas_output_path = os.path.join(self.tempdir, "output.sas")
-		self.keep_sas = keep_sas	
+		self.keep_sas = keep_sas
+		self.preserve_goal_atoms = preserve_goal_atoms
 		
 		# Call SAS Translator
 		sas_output = self._translate_to_sas()
@@ -151,6 +152,9 @@ class TranslatorSAS(Translator):
 				self.instance_path,
 				f"--sas-file={sas_path}"
 			]
+			if getattr(self, "preserve_goal_atoms", False):
+				# Retain SAS variables irrelevant to the original PDDL goal.
+				args.append("--keep-unimportant-variables")
 			try:
 				proc = subprocess.run(
 					args,

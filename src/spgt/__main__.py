@@ -105,6 +105,21 @@ def get_args():
 _NUMERIC_ASSIGNMENT = re.compile(r"(?<![\w])\d+\s*=\s*\d+(?![\w])")
 
 
+def should_preserve_goal_atoms(goal: str | None, goal_format: str = 'auto') -> bool:
+    """Choose goal-independent SAS relevance filtering before translation.
+
+    A symbolic goal is compiled only after SAS variable descriptions exist, so
+    retain all potentially relevant variables during the initial translation.
+    """
+    if goal is None:
+        return False
+    if goal in ('?', 'TELLME'):
+        return True
+    return goal_format == 'symbolic' or (
+        goal_format == 'auto' and not _NUMERIC_ASSIGNMENT.search(goal)
+    )
+
+
 def compile_cli_goal(goal: str, translator: Translator, goal_format: str = 'auto') -> Formula:
 	"""Compile a CLI goal using the selected translator's supported notation."""
 	if goal_format not in ('auto', 'symbolic', 'numeric'):
@@ -170,7 +185,10 @@ def main():
 			raise ValueError('--keep-sas requires --translator sas')
 		translator: Translator = TranslatorManual(args.domain, args.problem)
 	else:
-		translator = TranslatorSAS(args.domain, args.problem, tempdir=args.temp_dir, keep_sas=args.keep_sas)
+		translator = TranslatorSAS(
+			args.domain, args.problem, tempdir=args.temp_dir, keep_sas=args.keep_sas,
+			preserve_goal_atoms=should_preserve_goal_atoms(args.goal, args.goal_format)
+		)
 	if not args.goal is None:
 		new_start = time()
 		set_goal(args.goal, translator, args.goal_format)

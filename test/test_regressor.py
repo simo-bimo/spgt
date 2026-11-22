@@ -48,7 +48,7 @@ class TestRegressor(unittest.TestCase):
 		
 		def verify_model(m: clingo.Model):
 			atoms = [str(s) for s in m.symbols(atoms=True, terms=True)]
-			self.assertIn('answer(conj(has_value(2,0),verum))', atoms)
+			self.assertIn('answer(has_value(2,0))', atoms)
 		
 		ctl.solve(on_model=verify_model)
 		

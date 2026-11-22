@@ -57,18 +57,18 @@ class TestEffectBasic(unittest.TestCase):
 				"x",
 				Conj(Assign(a, b), Conj(Assign(c, d), Neg(Assign(e, f)))),
 				[
-					'add(x, a, b).',
-					'add(x, c, d).',
-					'del(x, e, f).'
+					'add("x", "a", "b").',
+					'add("x", "c", "d").',
+					'del("x", "e", "f").'
 				]
 			),
 			(
 				"baguette",
 				Conj(Neg(Assign(e, f)), Conj(Assign(c, d), Assign(a, b))),
 				[
-					'add(baguette, a, b).',
-					'add(baguette, c, d).',
-					'del(baguette, e, f).'
+					'add("baguette", "a", "b").',
+					'add("baguette", "c", "d").',
+					'del("baguette", "e", "f").'
 				]
 			),
 		]

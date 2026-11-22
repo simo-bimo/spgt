@@ -24,7 +24,7 @@ class RegressionDepthTests(unittest.TestCase):
         args = SimpleNamespace(start_size=1, clingo_args=[], reg_depth='2k+5')
         bounds = []
 
-        def fake_solve(files, k, extra_args, regressor):
+        def fake_solve(files, k, extra_args, regressor, debug_regression=False):
             bounds.append((k, regressor.regression_bound, id(regressor)))
             return ['solved'] if k == 3 else False
 

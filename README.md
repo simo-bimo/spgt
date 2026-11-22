@@ -37,43 +37,86 @@ The planner will then attempt to solve the given instance iteratively, by increa
 
 To see a visual representation of the controller the planner calculates, one can add the `-gr` or `--graph` flags. This invokes [clingraph](https://potassco.org/clingraph/) to generate a graph of the resulting controller, stored in `output/graph_default.png`. The nodes are labelled with the actions they take. The initial node is bold and the final node double-lined.
 
-There are several other flags available:
+### Symbolic PPLTL goals
 
-- `-td <file_name>` or `--temp_dir=<file_name>`: rename the output directory. Useful for solving many problems at once.
-- `--subprocess`: invoke clingo as a subprocess rather than through the Python API. This is sometimes able to fix errors, as the CLI for clingo is more robust.
-- `--clingo_path=<PATH>`: provide a path to a different ASP Solver. Note that this only takes effect if `--subprocess` is set, and that some `clingo` arguments will be passed to this solver alongside the ASP files.
-- `--time_limit=x`: give up solving after `x` seconds. `x` may be a float, though it is implemented approximately as clingo only supports whole number time constraints. Forces clingo to invoke as a subprocess.
-- `--start_size=n`: start iterating from `n` nodes, rather than `1`.
-- `--strong`: calculate a strong, rather than a strong-cyclic, controller.
-- `--ppltl`: use the PPLTL regressor and planner instead of the boolean logic one.
-- `-g <formula>` or `--goal=<formula>`: used to overwrite the goal formula of the problem instance with `<formula>`.
+By default SPGT uses the `sas` backend (Fast Downward via `translator-fond`).
+Custom goals can refer to **grounded PDDL propositions** rather than numeric SAS
+variable/value IDs. For example, from the repository root:
 
-Overwriting goals supports the following syntax to represent finite domain propositional formulae or PPLTL.
-
-- `(v = x)` the atomic statement that variable `v` takes value `x`. Use `trueValue` and `falseValue` to assign booleans.
-- `!F` the negation of `F`.
-- `(A&B)` the conjunction of `A` and `B`.
-- `(A|B)` the disjunction of `A` and `B`. 
-- `YA` yesterday `A`.
-- `(ASB)` `A` since `B`.
-- `(AZB)` the dual of `A` since `B`.
-
-The dual of since is defined by:
-```
-( A Z B ) = !( !A S !B )
+```bash
+uv run spgt benchmarks/domains/acrobatics/domain.pddl \
+  benchmarks/domains/acrobatics/p01.pddl \
+  --goal='TS(up()) & position(p1)' --reg-depth '2k+5'
 ```
 
-If you are uncertain of what variables may be present in the domain after the translation process, you may use `-g ?`, `--goal=?`, `-g TELLME` or `--goal=TELLME` to get a print out of the variables and logic symbols available in the translated domain.
+The single quotes are important in interactive Bash: `!` triggers history
+expansion inside double quotes. For example, a negated symbolic goal is:
 
-When a PPLTL goal is provided the planner will automatically use the PPLTL regressor and planner programs.
+```bash
+uv run spgt benchmarks/domains/acrobatics/domain.pddl \
+  benchmarks/domains/acrobatics/p01.pddl \
+  --goal='TS(!up()) & position(p1)' --goal-format symbolic
+```
 
-## An Example Problem
+The symbolic syntax is:
+
+| Expression | Meaning |
+| --- | --- |
+| `up()`, `position(p1)` | Grounded PDDL propositions |
+| `!A` | Negation |
+| `A & B`, `A | B` | Conjunction, disjunction |
+| `Y(A)` | Yesterday (strong past) |
+| `A S B` | Since |
+| `A Z B` | Dual Since |
+| `TS(A)` | Once in the past, shorthand for `T S A` |
+| `T`, `F` | True, false |
+
+Parentheses group formulas. Precedence (highest to lowest) is unary
+`!`/`Y`, `S`/`Z`, `&`, `|`. Use parentheses when in doubt.
+The compiler accepts PDDL **atom names**: write `!up()` instead of
+`up()=falseValue`, and `position(p1)` instead of `position=p1`.
+
+A nested example, verified on acrobatics `p01`, is
+`--goal='TS(TS(up())) & position(p1)'`.
+
+Use `--goal=?` to list available grounded propositions. In symbolic mode the
+translator preserves variables that Fast Downward would otherwise prune as
+irrelevant to the *original* PDDL goal. This may increase translation, grounding,
+and solving costs. **Static, unreachable, or otherwise eliminated propositions
+may still be unavailable.** In that case SPGT reports a missing proposition
+rather than silently interpreting it incorrectly.
+
+### Other useful options
+
+- `--translator sas|manual`: select the SAS backend (default) or the deprecated manual translator, retained for ablation studies.
+- `--goal-format auto|symbolic|numeric`: auto-detect numeric SAS assignments (default); `symbolic` requires SAS translation. Numeric goals such as `TS(0=0) & 1=1` are intended for debugging and are not stable across translations.
+- `--keep-sas`: retain the generated SAS file as `<temp_dir>/output.sas`.
+- `-td <directory>` / `--temp_dir <directory>`: directory for output files.
+- `--start_size <n>`: start controller search at `n` nodes.
+- `--reg-depth '2k+5'`: set the regression depth as an expression in controller nodes `k` (default: 32).
+- `--no-reg-cache`, `--debug-regression`: disable regression memoisation or print regression statistics.
+- `--strong`: synthesize a strong rather than strong-cyclic controller.
+- `-gr` / `--graph`: render the controller graph with Clingraph.
+- `--subprocess`, `--clingo_path`, `--clingo_args`: configure the subprocess solver path. Python-regression features such as `--reg-depth` require the in-process Clingo API.
+- `--time_limit`: apply a subprocess solver time limit (not compatible with Python-regression depth expressions).
+
+For automated testing, run `uv run python -m unittest discover -s test -v`.
+To include slower integration tests (which use timeouts), set
+`SPGT_RUN_SLOW_TESTS=1`.
+
+## Historical examples using the deprecated manual syntax
+
+The following thesis-era examples use the **manual translator** and its legacy
+assignment syntax. They are retained for reference; the recommended SAS CLI
+syntax for new goals is described above.
+
 
 As an example, we may run:
 ```
 # pwd = spgt/benchmarks/domains/
 spgt acrobatics/domain.pddl\
  acrobatics/p03.pddl\
+ --translator manual\
  --graph \
  --goal="(Y(Y(Y(Y(Y(position=p0)))))&((position=p0)S(position=p1)))&(up() = trueValue)"
 ```
@@ -89,6 +132,7 @@ We can make the goal more complicated by swapping positions `1` and `0` for some
 ```bash
 spgt acrobatics/domain.pddl\
   acrobatics/p03.pddl\
+  --translator manual\
   --graph\
   --goal="(Y(Y(Y(Y(Y(position=p0))))) & ((position=p4)S(position=p3)) ) & (up() = trueValue)"
 ```
@@ -98,21 +142,29 @@ produces the following:
 
 This essentially amounts to climbing up the ladder, and walking along the beam to position `4`. If at any time the agent fails, it walks back to position `0` and tries again.
 
-## Design Choices
+## Design choices (current implementation)
 
-Whenever the planner is invoked, it goes through the following essential steps:
+SPGT normalises nondeterministic PDDL actions, then normally invokes
+`translator-fond` to ground and compile the domain into SAS finite-domain
+variables. SPGT loads SAS variables, initial values, actions, nondeterministic
+outcomes and derived-variable definitions, and translates these into an ASP
+instance for Clingo. Derived variables are flattened before regression.
 
-1. Normalise the domain using the [fond-utils](https://github.com/AI-Planning/fond-utils/tree/main) library. This ensures all actions have only top-level `oneof` clauses.
-2. Translate the domain into ASP and save it in `output/instance.lp`.
-	- This uses a bespoke translator, as the [FastDownward](https://github.com/aibasel/downward) and [translator-fond](https://github.com/ssardina-research/translator-fond/tree/main) tools do not support temporal formulae of any kind, largely because the SAS format does not.
-	- For non-temporal problems these translators should be usable. It is a future goal to add support for them.
-	- The bespoke translator does basic identification of variables (for unary predicates only), and removes unchanging predicates where possible.
-	- All formulae are also translated into NNF.
-3. Construct the appropriate ASP Program. This will either be the PPLTL variation, optionally with additional rules to enforce a strong solution or generate the appropriate graph predicates.
-4. Run clingo (or clingraph) on this program with an iteratively increasing `numNodes` parameter until a solution is found.
-5. Save the output into `output/output.lp`.
+The symbolic PPLTL goal compiler resolves grounded PDDL predicates using the
+labels retained in the SAS translation. The `--keep-unimportant-variables`
+translator setting is selected when a symbolic goal is provided, but does not
+restore static or eliminated propositions. The old manual translator is still
+available via `--translator manual` for benchmarking and compatibility.
 
-The planner is sound and complete for boolean goals and preconditions. For PPLTL formulae, it is sound for both strong and strong-cyclic solutions, but only proven complete for strong solutions. We suspect it is also complete in the strong-cyclic case.
+Clingo synthesizes a strong or strong-cyclic controller using increasing node
+bounds. Python regression is invoked through Clingo's grounding context, and
+its structural cache can persist across node-size iterations. The regression
+budget can be set with `--reg-depth` and debugged with `--debug-regression`.
+
+The controller validator presently checks propositional state transitions and
+outcome coverage. It **does not** independently validate temporal histories;
+end-to-end temporal tests therefore verify that the solver produces a result,
+not a separate proof of PPLTL satisfaction.
 
 ## Contributors
 

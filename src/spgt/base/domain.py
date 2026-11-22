@@ -1,7 +1,7 @@
 from typing import List, Tuple
 from dataclasses import dataclass
 
-from spgt.base.logic import Formula, Conj, Assign, Neg, Atom, Variable, SASVariable, SASValue, Falsum, Verum
+from spgt.base.logic import Formula, Conj, Assign, Neg, Atom, Variable, Value, SASVariable, SASValue, Falsum, Verum
 from spgt.asp.symbols import *
 
 def _same_value(left, right):
@@ -151,8 +151,25 @@ class GroundedEffect:
 		# Assigns
 		adds = [tuple(f._sub) for f in positives if isinstance(f, Assign)]
 		deletes = [tuple(f._sub) for f in negatives if isinstance(f, Assign)]
-		
-		return GroundedEffect(name, adds, deletes)
+
+		# Legacy PDDL uses deletion of a Boolean predicate to mean that
+		# its finite-domain variable becomes false.  This is an assignment,
+		# not merely the removal of a fact.  Preserve multi-valued deletes:
+		# they are meaningful only alongside an explicit replacement value.
+		remaining_deletes = []
+		for var, value in deletes:
+			if any(v == var and _same_value(value, assigned) for v, assigned in adds):
+				raise ValueError(f"Effect {name!r} both assigns and deletes {var}={value}")
+			if isinstance(var, Variable) and var.is_binary():
+				other = next(v for v in var.domain if v != value.symbol)
+				# A positive assignment already determines the post-state;
+				# any contradictory positive/delete combination is rejected.
+				if not any(v == var for v, _ in adds):
+					adds.append((var, Value(other)))
+			else:
+				remaining_deletes.append((var, value))
+
+		return GroundedEffect(name, adds, remaining_deletes)
 	
 	def __repr__(self):
 		add_strings = sorted([f'{k}={v}' for k,v in self.add])

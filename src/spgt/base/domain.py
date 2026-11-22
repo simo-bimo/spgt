@@ -108,7 +108,7 @@ class GroundedEffect:
 			if isinstance(var, SASVariable) and var.domain_size == 2:
 				other_val = 1-val.val
 				ls.append(ASP_EFFECT_DELETE_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {str(other_val)}).")
-		return list(set(ls))
+		return sorted(set(ls))
 		
 	@staticmethod
 	def from_formula(name, f: Formula):

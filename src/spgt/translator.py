@@ -19,6 +19,7 @@ from spgt.base.logic import Formula, Verum, Falsum, Atom, Neg, Conj, Disj, Assig
 from spgt.sasloader import load_sas, expand_derived_formula
 from spgt.names import SAS_TRANSLATOR_PATH
 from spgt.regressor import Regressor
+from spgt.goal_symbols import SASPropositionIndex
 
 # Read in a domain file and a problem file
 # Ensure it's in the normalised form (oneof)
@@ -108,6 +109,7 @@ class TranslatorSAS(Translator):
 		
 		# Load SAS problem
 		self.variables, self.initial_values, self.converted_goal, self.grounded_actions, self.axiom_rules, self.var_mapping = load_sas(sas_output)
+		self.proposition_index = SASPropositionIndex(self.var_mapping)
 		self.grounded_effects = []
 		
 		for a in self.grounded_actions:
@@ -119,6 +121,14 @@ class TranslatorSAS(Translator):
 		
 		pass
 	
+	def resolve_atom(self, atom: str) -> Formula:
+		"""Resolve a grounded PDDL atom and flatten any derived SAS references."""
+		return expand_derived_formula(self.proposition_index.resolve_atom(atom), self.axiom_rules)
+
+	def describe_atoms(self) -> dict[str, str]:
+		"""List retained grounded propositions and their internal formulas."""
+		return {name: self.resolve_atom(name).as_ASP() for name in self.proposition_index.describe_atoms()}
+
 	def overwrite_goal(self, new_goal: Formula):
 		"""Flatten SAS-derived references in custom goals before regression."""
 		self.converted_goal = expand_derived_formula(new_goal, self.axiom_rules)

@@ -30,6 +30,9 @@ class TransitionOutcome:
             var, value = assignment.variable, assignment.value
             if var in seen and not _same_value(seen[var], value):
                 raise ValueError(f"Conflicting outcome assignments for {var}: {seen[var]} and {value}")
+            if isinstance(var, SASVariable):
+                if not isinstance(value, SASValue) or not 0 <= value.val < var.domain_size:
+                    raise ValueError(f"Invalid SAS outcome assignment {var}={value!r}")
             seen[var] = value
 
     @classmethod
@@ -41,6 +44,18 @@ class TransitionOutcome:
                 raise ValueError(f"Conflicting outcome assignments for {var}: {unique[var]} and {value}")
             unique[var] = value
         return cls(tuple(TransitionAssignment(var, value) for var, value in unique.items()))
+
+    def regress(self, assignment: Assign) -> Formula:
+        """Weakest precondition of a single finite-domain fact.
+
+        An outcome is simultaneous: an affected variable takes its assigned
+        value; every unaffected variable retains its previous value.
+        """
+        variable, value = assignment._sub
+        for update in self.assignments:
+            if update.variable == variable:
+                return Verum() if _same_value(update.value, value) else Falsum()
+        return assignment
 
     def assigned_value(self, variable):
         for assignment in self.assignments:
@@ -78,10 +93,11 @@ class GroundedEffect:
 			# val = val.symbol
 		
 			
-		new_value = self.outcome.assigned_value(var)
-		if new_value is not None:
-			return Verum() if _same_value(new_value, val) else Falsum()
-		if (var, val) in self.delete:
+		regressed = self.outcome.regress(assign)
+		if regressed is not assign:
+			return regressed
+		# Legacy manual-PDDL delete-only effects are preserved until 2.6.
+		if any(v == var and _same_value(deleted, val) for v, deleted in self.delete):
 			return Falsum()
 		return assign
 	
@@ -90,7 +106,9 @@ class GroundedEffect:
 		Returns a list of ASP rules for the add and delete rules of the effect.
 		"""
 		ls = []
-		for var,val in self.add:
+		# Serialize the canonical outcome, not the compatibility add list.
+		for assignment in self.outcome.assignments:
+			var, val = assignment.variable, assignment.value
 			s = ASP_EFFECT_ADD_SYMBOL + f"({make_safe(self.name)}, {asp_term(var)}, {asp_term(val)})."
 			ls.append(s)
 			# Ensure that all other values are deleted.

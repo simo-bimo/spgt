@@ -1,5 +1,6 @@
 import argparse
 import os
+import re
 
 from typing import List
 
@@ -7,6 +8,7 @@ from spgt.translator import Translator, TranslatorManual, TranslatorSAS
 from spgt.solver import solve
 from spgt.base.logic import Formula, Variable, SASVariable
 from spgt.regressor import Regressor
+from spgt.goal_compiler import compile_symbolic_goal
 
 from spgt import names
 
@@ -36,11 +38,15 @@ def get_args():
 	
 	parser.add_argument("-g", "--goal", 
 					type=str, 
-					help="""Used to overwrite the goal of a domain.
-					Use -g ? or --goal=? to print out the available variables and symbols.
-					-g TELLME and --goal=TELLME also work.
+					help="""Overwrite the goal with grounded PDDL propositions (e.g.
+					'TS(up()) & position(p1)') or numeric SAS assignments (e.g.
+					'TS(0=0) & 1=1'). Use --goal=? to list retained propositions.
 					""")
 	
+	parser.add_argument('--goal-format', choices=('auto', 'symbolic', 'numeric'), default='auto',
+				 help='Goal syntax for the SAS backend: auto detects numeric SAS assignments; '
+				      'symbolic uses grounded PDDL propositions (default: auto).')
+
 	parser.add_argument('-td', '--temp_dir',
 					 type=str,
 					 default='./output')
@@ -94,40 +100,57 @@ def get_args():
 	
 	return args
 
-def set_goal(arg_goal: str, t: Translator) -> Formula:
-	'''
-	Overwrites the goal of t based on arg_goal.
-	If arg_goal is the empty string, prints variables and symbols,
-	then asks for command line input of new goal.
-	'''
-	if not arg_goal in ['?', 'TELLME']:
-		t.overwrite_goal(Formula.parse(arg_goal, var_mapping=getattr(t, "var_mapping", None)))
+# The legacy numeric notation uses integer SAS variable/value assignments.
+# The symbolic compiler deliberately does not accept numeric assignments.
+_NUMERIC_ASSIGNMENT = re.compile(r"(?<![\w])\d+\s*=\s*\d+(?![\w])")
+
+
+def compile_cli_goal(goal: str, translator: Translator, goal_format: str = 'auto') -> Formula:
+	"""Compile a CLI goal using the selected translator's supported notation."""
+	if goal_format not in ('auto', 'symbolic', 'numeric'):
+		raise ValueError(f'Unsupported goal format: {goal_format}')
+	if isinstance(translator, TranslatorSAS):
+		format_to_use = ('numeric' if _NUMERIC_ASSIGNMENT.search(goal) else 'symbolic') if goal_format == 'auto' else goal_format
+		if format_to_use == 'numeric':
+			if not _NUMERIC_ASSIGNMENT.search(goal) and goal.strip() not in ('T', 'F'):
+				raise ValueError('Numeric SAS goals require assignments such as 0=0')
+			return Formula.parse(goal, var_mapping=translator.var_mapping)
+		return compile_symbolic_goal(goal, translator.resolve_atom)
+	if goal_format == 'symbolic':
+		raise ValueError('Symbolic PDDL goals currently require --translator sas')
+	return Formula.parse(goal, var_mapping=getattr(translator, 'var_mapping', None))
+
+
+def set_goal(arg_goal: str, t: Translator, goal_format: str = 'auto') -> None:
+	"""Overwrite the goal, or interactively display available symbols first."""
+	if arg_goal not in ('?', 'TELLME'):
+		t.overwrite_goal(compile_cli_goal(arg_goal, t, goal_format))
 		return
-	
-	# Explain the options and ask them for the goal.
-	print("The available variables are:")
-	for v in sorted(t.variables, key=lambda v: v.symbol):
-		print(f"\t{v.symbol}:")
+
+	if callable(getattr(t, 'describe_atoms', None)):
+		print('Available grounded PDDL propositions:')
+		for name, formula in t.describe_atoms().items():
+			print(f'\t{name}: {formula}')
+	print('Available numeric/legacy variables:')
+	for v in sorted(t.variables, key=lambda v: str(v.symbol)):
+		print(f'\t{v.symbol}:')
 		if isinstance(v, Variable):
-			print("\t\t" + ", ".join(sorted(v.domain)))
+			print('\t\t' + ', '.join(sorted(v.domain)))
 		else:
-			print("\t\t" + ", ".join(str(x) for x in range(v.domain_size)))
-		
-	print("The available binary logic symbols are:")
+			print('\t\t' + ', '.join(str(x) for x in range(v.domain_size)))
+
+	print('The available binary logic symbols:')
 	for bop, symb in Formula.binary_mappings.items():
-		print(f"\t{symb}: {bop}")
-		
-	print("The available unary logic symbols are:")
+		print(f'\t{symb}: {bop}')
+	print('The available unary logic symbols:')
 	for uop, symb in Formula.unary_mappings.items():
-		print(f"\t{symb}: {uop}")
-	
-	form_str = input("Please provide the desired goal formula: ")
-	f = Formula.parse(form_str, var_mapping = t.var_mapping)
-	print("The formula has been parsed as: " + str(f))
-	
+		print(f'\t{symb}: {uop}')
+
+	form_str = input('Please provide the desired goal formula: ')
+	f = compile_cli_goal(form_str, t, goal_format)
+	print('The formula has been parsed as: ' + str(f))
 	t.overwrite_goal(f)
-	pass
-	
+
 def parse_clingo_args(args: str) -> List[str]:
 	if len(args) == 0:
 		return []
@@ -150,7 +173,7 @@ def main():
 		translator = TranslatorSAS(args.domain, args.problem, tempdir=args.temp_dir, keep_sas=args.keep_sas)
 	if not args.goal is None:
 		new_start = time()
-		set_goal(args.goal, translator)
+		set_goal(args.goal, translator, args.goal_format)
 		# subtract the time spent choosing the goal.
 		start_time += new_start - time()
 	

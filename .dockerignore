@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+*.pyc
+output
+benchmarks/benchexec/results
+benchmarks/benchexec/benchexec_output
+benchmarks/benchexec/podman-results
+*.patch

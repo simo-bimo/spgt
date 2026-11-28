@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE benchmark PUBLIC "+//IDN sosy-lab.org//DTD BenchExec benchmark 2.3//EN" "https://www.sosy-lab.org/benchexec/benchmark-2.3.dtd">
+<benchmark tool="tools.spgt" displayName="SPGT smoke (Python API)"
+           timelimit="180s" hardtimelimit="200s" memlimit="4096 MB">
+  <rundefinition name="sas-basic">
+    <option name="--translator">sas</option>
+  </rundefinition>
+  <tasks name="acrobatics-smoke">
+    <include>tasks/acrobatics_01.yml</include>
+    <include>tasks/acrobatics_03.yml</include>
+  </tasks>
+  <columns>
+    <column title="policy_size">policy_size</column>
+    <column title="planner_time">planner_time</column>
+  </columns>
+</benchmark>

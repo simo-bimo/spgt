@@ -1,53 +1,42 @@
-'''
-Benchexec () tool for the Small Planner for Good Times ()
-'''
+"""BenchExec adapter for SPGT's Python-API planner.
 
+BenchExec owns CPU/wall-time/memory limits. Do not pass SPGT's --time_limit:
+it selects the distinct Clingo CLI subprocess execution path.
+"""
+
+import re
+
+from benchexec import result
 from benchexec.tools.template import BaseTool2
-from benchexec import result, util
+
+
+_SOLVED = re.compile(r"^Solved with\s+(\d+)\s+nodes?\.", re.MULTILINE)
+_FINISHED = re.compile(r"^Finished in\s+([0-9]+(?:\.[0-9]+)?)\s+seconds?\.", re.MULTILINE)
 
 
 class Tool(BaseTool2):
-	def __init__(self):
-		super().__init__()
-		self.mapping = {}
-		self._output_dir = "./benchexec_output/spgt"
-	
-	def executable(self, tool_locator):
-		return util.find_executable('spgt')
+    def executable(self, tool_locator):
+        return tool_locator.find_executable("spgt")
 
-	def name(self):
-		return 'spgt'
+    def name(self):
+        return "SPGT"
 
-	def cmdline(self, executable, options, task, rlimits):
-		# Unclear on the interface here.
-		
-		options += ["--time_limit", str(rlimits.cputime)]
-		
-		return [executable] + list(task.input_files) + options + ["--temp_dir", f"{self._output_dir}/{task.options['output']}"]
+    def cmdline(self, executable, options, task, rlimits):
+        if len(task.input_files) != 2:
+            raise ValueError("SPGT requires exactly two PDDL input files: domain and problem")
+        # Never mutate BenchExec's options list; it can be reused across runs.
+        return [executable, *task.input_files, *options]
 
-	def determine_result(self, run):
-		status = result.RESULT_FALSE_PROP
-		for line in run.output:
-			if "Solved with" in line:
-				status = result.RESULT_TRUE_PROP
-		return status
+    def determine_result(self, run):
+        output = "\n".join(run.output)
+        return result.RESULT_TRUE_PROP if _SOLVED.search(output) else result.RESULT_UNKNOWN
 
-	def get_value_from_output(self, output, identifier):
-		if identifier.lower() == "policy_size":
-			return self._get_policy_size(output)
-		elif identifier.lower() == "planner_time":
-			solve_time = self._get_solver_time(output)
-			return solve_time
-
-	def _get_solver_time(self, output):
-		for _l in output:
-			if "Finished in:" in _l:
-				return _l.split(":")[-1].strip()
-		return -1
-
-	def _get_policy_size(self, output):
-		for _l in output:
-			if "Solved with" in _l:
-				return _l.split(" ")[-2].strip()
-		return -1
-	
+    def get_value_from_output(self, output, identifier):
+        text = "\n".join(output)
+        if identifier == "policy_size":
+            found = _SOLVED.search(text)
+            return found.group(1) if found else None
+        if identifier == "planner_time":
+            found = _FINISHED.search(text)
+            return found.group(1) if found else None
+        return None

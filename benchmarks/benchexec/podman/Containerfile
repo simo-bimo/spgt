@@ -1,0 +1,26 @@
+# Pin the Python minor version and install dependencies from uv.lock.
+# Clingo 5.8.2 in the current lock has no compatible wheel for CPython 3.13
+# on the target x86_64 manylinux platform; use the validated 5.8.0 wheel.
+FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+
+ENV PYTHONHASHSEED=0 \
+    UV_NO_PROGRESS=1 \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends graphviz ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/spgt
+COPY pyproject.toml uv.lock README.md LICENSE ./
+RUN uv export --locked --no-dev --no-emit-project --no-emit-workspace --no-hashes \
+       --format requirements-txt -o /tmp/spgt-requirements.txt \
+    && sed -i 's/^clingo==5\.8\.2$/clingo==5.8.0/' /tmp/spgt-requirements.txt \
+    && uv pip install --system -r /tmp/spgt-requirements.txt \
+    && rm /tmp/spgt-requirements.txt
+
+COPY src ./src
+COPY benchmarks ./benchmarks
+RUN uv pip install --system --no-deps .
+WORKDIR /opt/spgt/benchmarks/benchexec
+CMD ["benchexec", "spgt-smoke.xml", "--outputpath", "/results/"]

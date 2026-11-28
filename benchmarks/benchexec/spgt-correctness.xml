@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE benchmark PUBLIC "+//IDN sosy-lab.org//DTD BenchExec benchmark 2.3//EN" "https://www.sosy-lab.org/benchexec/benchmark-2.3.dtd">
+<!-- Correctness smoke checks. Expected results are verified separately by verify_correctness.py. -->
+<benchmark tool="tools.spgt" displayName="SPGT correctness (Python API)"
+           timelimit="180s" hardtimelimit="200s" memlimit="4096 MB">
+  <rundefinition name="sas-p01">
+    <option name="--translator">sas</option>
+    <tasks name="acrobatics-p01"><include>tasks/acrobatics_01.yml</include></tasks>
+  </rundefinition>
+  <rundefinition name="sas-p02">
+    <option name="--translator">sas</option>
+    <tasks name="acrobatics-p02"><include>tasks/acrobatics_02.yml</include></tasks>
+  </rundefinition>
+  <!-- Start at known feasible size to keep this a correctness rather than runtime experiment. -->
+  <rundefinition name="sas-p03">
+    <option name="--translator">sas</option>
+    <option name="--start_size">16</option>
+    <tasks name="acrobatics-p03"><include>tasks/acrobatics_03.yml</include></tasks>
+  </rundefinition>
+  <rundefinition name="manual-p03">
+    <option name="--translator">manual</option>
+    <option name="--start_size">16</option>
+    <tasks name="acrobatics-p03"><include>tasks/acrobatics_03.yml</include></tasks>
+  </rundefinition>
+  <rundefinition name="since-p01">
+    <option name="--translator">sas</option>
+    <option name="--goal-format">symbolic</option>
+    <option name="--goal">TS(up()) &amp; position(p1)</option>
+    <option name="--reg-depth">2k+5</option>
+    <tasks name="acrobatics-p01"><include>tasks/acrobatics_01.yml</include></tasks>
+  </rundefinition>
+  <rundefinition name="negated-since-p01">
+    <option name="--translator">sas</option>
+    <option name="--goal-format">symbolic</option>
+    <option name="--goal">TS(!up()) &amp; position(p1)</option>
+    <option name="--reg-depth">2k+5</option>
+    <tasks name="acrobatics-p01"><include>tasks/acrobatics_01.yml</include></tasks>
+  </rundefinition>
+  <rundefinition name="nested-since-p01">
+    <option name="--translator">sas</option>
+    <option name="--goal-format">symbolic</option>
+    <option name="--goal">TS(TS(up())) &amp; position(p1)</option>
+    <option name="--reg-depth">2k+5</option>
+    <tasks name="acrobatics-p01"><include>tasks/acrobatics_01.yml</include></tasks>
+  </rundefinition>
+  <rundefinition name="yesterday-p01">
+    <option name="--translator">sas</option>
+    <option name="--goal-format">symbolic</option>
+    <option name="--goal">Y(up()) &amp; position(p1)</option>
+    <option name="--reg-depth">2k+5</option>
+    <tasks name="acrobatics-p01"><include>tasks/acrobatics_01.yml</include></tasks>
+  </rundefinition>
+  <columns>
+    <column title="policy_size">policy_size</column>
+    <column title="planner_time">planner_time</column>
+  </columns>
+</benchmark>

@@ -17,4 +17,4 @@ exec podman run --rm \
     --security-opt 'unmask=/proc/*' \
     --security-opt seccomp=unconfined \
     --volume "$results:/results:Z" \
-    "$image" benchexec spgt-smoke.xml --outputpath /results/ "$@"
+    "$image" benchexec spgt-smoke.xml --outputpath /results/ --read-only-dir / --hidden-dir /home --hidden-dir /tmp "$@"

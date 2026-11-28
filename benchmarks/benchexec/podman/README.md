@@ -25,6 +25,13 @@ provided by BenchExec. Crucially, the tool adapter does **not** pass SPGT's
 Use the BenchExec XML to configure limits, and its results XML for CPU time,
 wall time, memory and status. `planner_time` is SPGT's own wall-clock metric.
 
+The Podman runner uses `--read-only-dir /`, `--hidden-dir /home`, and
+`--hidden-dir /tmp` for BenchExec isolation. The tool adapter passes
+`--temp_dir /tmp/spgt-benchexec` to SPGT (unless explicitly overridden), so
+SAS translation and generated ASP files are writable per task. `--hidden-dir
+/tmp` also ensures concurrent tasks do not share these files. A failed SPGT
+process is classified as `ERROR` instead of `unknown`.
+
 For a native Linux run using an existing virtual environment:
 
 ```sh
